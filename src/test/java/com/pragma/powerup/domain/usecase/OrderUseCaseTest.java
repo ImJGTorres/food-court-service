@@ -20,6 +20,7 @@ import com.pragma.powerup.domain.exception.OrderNotPendingException;
 import com.pragma.powerup.domain.exception.OrderNotReadyException;
 import com.pragma.powerup.domain.exception.RepeatedDishException;
 import com.pragma.powerup.domain.exception.RestaurantNotFoundException;
+import com.pragma.powerup.domain.exception.TraceabilityServiceUnavailableException;
 import com.pragma.powerup.domain.model.DishModel;
 import com.pragma.powerup.domain.model.OrderDishModel;
 import com.pragma.powerup.domain.model.OrderModel;
@@ -32,6 +33,7 @@ import com.pragma.powerup.domain.spi.IOrderPersistencePort;
 import com.pragma.powerup.domain.spi.IPinGeneratorPort;
 import com.pragma.powerup.domain.spi.IRestaurantEmployeePersistencePort;
 import com.pragma.powerup.domain.spi.IRestaurantPersistencePort;
+import com.pragma.powerup.domain.spi.ITraceabilityPort;
 import com.pragma.powerup.domain.spi.IUserClientPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -98,6 +100,9 @@ class OrderUseCaseTest {
 
     @Mock
     private IUserClientPort userClientPort;
+
+    @Mock
+    private ITraceabilityPort traceabilityPort;
 
     @InjectMocks
     private OrderUseCase orderUseCase;
@@ -660,5 +665,98 @@ class OrderUseCaseTest {
                 .thenReturn(Optional.of(buildOrderOfTheClient(OrderStatus.READY)));
 
         assertThrows(OrderNotFromClientException.class, () -> orderUseCase.cancelOrder(ORDER_ID, 99L));
+    }
+
+    @Test
+    void createOrderRegistersTheNewOrderInTheTraceabilityWithoutPreviousStatus() {
+        OrderModel order = buildOrder(buildItem(BURGER_ID, 1));
+        OrderModel savedOrder = new OrderModel();
+        givenClientWithoutOrderInProgressAndExistingRestaurant();
+        when(dishPersistencePort.findDishById(BURGER_ID))
+                .thenReturn(Optional.of(buildDish(BURGER_ID, RESTAURANT_ID, true)));
+        when(orderPersistencePort.saveOrder(any(OrderModel.class))).thenReturn(savedOrder);
+
+        orderUseCase.createOrder(order, CLIENT_ID);
+
+        verify(traceabilityPort).registerStatusChange(savedOrder, null);
+    }
+
+    @Test
+    void assignOrderRegistersTheChangeFromPendingToInPreparation() {
+        OrderModel order = buildExistingOrder(RESTAURANT_ID, OrderStatus.PENDING);
+        OrderModel savedOrder = new OrderModel();
+        when(orderPersistencePort.findOrderById(ORDER_ID)).thenReturn(Optional.of(order));
+        when(restaurantEmployeePersistencePort.findRestaurantIdByEmployeeId(EMPLOYEE_ID))
+                .thenReturn(Optional.of(RESTAURANT_ID));
+        when(orderPersistencePort.saveOrder(any(OrderModel.class))).thenReturn(savedOrder);
+
+        orderUseCase.assignOrder(ORDER_ID, EMPLOYEE_ID);
+
+        verify(traceabilityPort).registerStatusChange(savedOrder, OrderStatus.PENDING);
+    }
+
+    @Test
+    void markOrderReadyRegistersTheChangeBeforeAskingForThePhoneAndSendingTheSms() {
+        OrderModel savedOrder = new OrderModel();
+        when(orderPersistencePort.findOrderById(ORDER_ID)).thenReturn(Optional.of(buildOrderInPreparation()));
+        when(pinGeneratorPort.generatePin()).thenReturn(PIN);
+        when(orderPersistencePort.saveOrder(any(OrderModel.class))).thenReturn(savedOrder);
+        when(userClientPort.getClientPhone(CLIENT_ID)).thenReturn(CLIENT_PHONE);
+
+        orderUseCase.markOrderReady(ORDER_ID, EMPLOYEE_ID);
+
+        InOrder inOrder = inOrder(orderPersistencePort, traceabilityPort, userClientPort, notificationPort);
+        inOrder.verify(orderPersistencePort).saveOrder(any(OrderModel.class));
+        inOrder.verify(traceabilityPort).registerStatusChange(savedOrder, OrderStatus.IN_PREPARATION);
+        inOrder.verify(userClientPort).getClientPhone(CLIENT_ID);
+        inOrder.verify(notificationPort)
+                .sendSms(CLIENT_PHONE, "Pedido #1 listo en Arepas. Tu PIN de seguridad es 482913.");
+    }
+
+    @Test
+    void markOrderReadyWhenTheTraceabilityFailsDoesNotAskForThePhoneNorSendTheSms() {
+        when(orderPersistencePort.findOrderById(ORDER_ID)).thenReturn(Optional.of(buildOrderInPreparation()));
+        when(pinGeneratorPort.generatePin()).thenReturn(PIN);
+        when(orderPersistencePort.saveOrder(any(OrderModel.class))).thenReturn(new OrderModel());
+        doThrow(new TraceabilityServiceUnavailableException("The traceability service is not available"))
+                .when(traceabilityPort).registerStatusChange(any(), any());
+
+        assertThrows(TraceabilityServiceUnavailableException.class,
+                () -> orderUseCase.markOrderReady(ORDER_ID, EMPLOYEE_ID));
+
+        verifyNoInteractions(userClientPort, notificationPort);
+    }
+
+    @Test
+    void deliverOrderRegistersTheChangeFromReadyToDelivered() {
+        OrderModel savedOrder = new OrderModel();
+        when(orderPersistencePort.findOrderById(ORDER_ID)).thenReturn(Optional.of(buildReadyOrder(0)));
+        when(orderPersistencePort.saveOrder(any(OrderModel.class))).thenReturn(savedOrder);
+
+        orderUseCase.deliverOrder(ORDER_ID, EMPLOYEE_ID, PIN);
+
+        verify(traceabilityPort).registerStatusChange(savedOrder, OrderStatus.READY);
+    }
+
+    @Test
+    void deliverOrderWithAWrongPinDoesNotRegisterAnyChange() {
+        when(orderPersistencePort.findOrderById(ORDER_ID)).thenReturn(Optional.of(buildReadyOrder(1)));
+
+        assertThrows(InvalidSecurityPinException.class,
+                () -> orderUseCase.deliverOrder(ORDER_ID, EMPLOYEE_ID, WRONG_PIN));
+
+        verifyNoInteractions(traceabilityPort);
+    }
+
+    @Test
+    void cancelOrderRegistersTheChangeFromPendingToCancelled() {
+        OrderModel savedOrder = new OrderModel();
+        when(orderPersistencePort.findOrderById(ORDER_ID))
+                .thenReturn(Optional.of(buildOrderOfTheClient(OrderStatus.PENDING)));
+        when(orderPersistencePort.saveOrder(any(OrderModel.class))).thenReturn(savedOrder);
+
+        orderUseCase.cancelOrder(ORDER_ID, CLIENT_ID);
+
+        verify(traceabilityPort).registerStatusChange(savedOrder, OrderStatus.PENDING);
     }
 }

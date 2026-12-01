@@ -11,14 +11,17 @@ import com.pragma.powerup.domain.spi.IOrderPersistencePort;
 import com.pragma.powerup.domain.spi.IPinGeneratorPort;
 import com.pragma.powerup.domain.spi.IRestaurantEmployeePersistencePort;
 import com.pragma.powerup.domain.spi.IRestaurantPersistencePort;
+import com.pragma.powerup.domain.spi.ITraceabilityPort;
 import com.pragma.powerup.domain.spi.IUserClientPort;
 import com.pragma.powerup.domain.usecase.DishUseCase;
 import com.pragma.powerup.domain.usecase.OrderUseCase;
 import com.pragma.powerup.domain.usecase.RestaurantEmployeeUseCase;
 import com.pragma.powerup.domain.usecase.RestaurantUseCase;
 import com.pragma.powerup.infrastructure.out.feign.adapter.MessagingFeignAdapter;
+import com.pragma.powerup.infrastructure.out.feign.adapter.TraceabilityFeignAdapter;
 import com.pragma.powerup.infrastructure.out.feign.adapter.UserFeignAdapter;
 import com.pragma.powerup.infrastructure.out.feign.client.IMessagingFeignClient;
+import com.pragma.powerup.infrastructure.out.feign.client.ITraceabilityFeignClient;
 import com.pragma.powerup.infrastructure.out.feign.client.IUserFeignClient;
 import com.pragma.powerup.infrastructure.out.jpa.adapter.CategoryJpaAdapter;
 import com.pragma.powerup.infrastructure.out.jpa.adapter.DishJpaAdapter;
@@ -49,6 +52,7 @@ public class BeanConfiguration {
     private final IRestaurantEntityMapper restaurantEntityMapper;
     private final IUserFeignClient userFeignClient;
     private final IMessagingFeignClient messagingFeignClient;
+    private final ITraceabilityFeignClient traceabilityFeignClient;
 
     private final IDishRepository dishRepository;
     private final IDishEntityMapper dishEntityMapper;
@@ -107,9 +111,15 @@ public class BeanConfiguration {
     }
 
     @Bean
+    public ITraceabilityPort traceabilityPort() {
+        return new TraceabilityFeignAdapter(traceabilityFeignClient);
+    }
+
+    @Bean
     public IOrderServicePort orderServicePort() {
         return new OrderUseCase(orderPersistencePort(), restaurantPersistencePort(), dishPersistencePort(),
-                restaurantEmployeePersistencePort(), pinGeneratorPort(), notificationPort(), userClientPort());
+                restaurantEmployeePersistencePort(), pinGeneratorPort(), notificationPort(), userClientPort(),
+                traceabilityPort());
     }
 
     @Bean

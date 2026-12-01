@@ -1,0 +1,13 @@
+package com.pragma.powerup.infrastructure.out.feign.client;
+
+import com.pragma.powerup.infrastructure.out.feign.dto.TraceFeignRequest;
+import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+
+@FeignClient(name = "traceability-service", url = "${traceability-service.url}")
+public interface ITraceabilityFeignClient {
+
+    @PostMapping("/api/v1/traces")
+    void registerTrace(@RequestBody TraceFeignRequest traceFeignRequest);
+}

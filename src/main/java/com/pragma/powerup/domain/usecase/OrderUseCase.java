@@ -30,6 +30,7 @@ import com.pragma.powerup.domain.spi.IOrderPersistencePort;
 import com.pragma.powerup.domain.spi.IPinGeneratorPort;
 import com.pragma.powerup.domain.spi.IRestaurantEmployeePersistencePort;
 import com.pragma.powerup.domain.spi.IRestaurantPersistencePort;
+import com.pragma.powerup.domain.spi.ITraceabilityPort;
 import com.pragma.powerup.domain.spi.IUserClientPort;
 
 import java.nio.charset.StandardCharsets;
@@ -76,6 +77,7 @@ public class OrderUseCase implements IOrderServicePort {
     private final IPinGeneratorPort pinGeneratorPort;
     private final INotificationPort notificationPort;
     private final IUserClientPort userClientPort;
+    private final ITraceabilityPort traceabilityPort;
 
     public OrderUseCase(IOrderPersistencePort orderPersistencePort,
                         IRestaurantPersistencePort restaurantPersistencePort,
@@ -83,7 +85,8 @@ public class OrderUseCase implements IOrderServicePort {
                         IRestaurantEmployeePersistencePort restaurantEmployeePersistencePort,
                         IPinGeneratorPort pinGeneratorPort,
                         INotificationPort notificationPort,
-                        IUserClientPort userClientPort) {
+                        IUserClientPort userClientPort,
+                        ITraceabilityPort traceabilityPort) {
         this.orderPersistencePort = orderPersistencePort;
         this.restaurantPersistencePort = restaurantPersistencePort;
         this.dishPersistencePort = dishPersistencePort;
@@ -91,6 +94,7 @@ public class OrderUseCase implements IOrderServicePort {
         this.pinGeneratorPort = pinGeneratorPort;
         this.notificationPort = notificationPort;
         this.userClientPort = userClientPort;
+        this.traceabilityPort = traceabilityPort;
     }
 
     @Override
@@ -105,7 +109,7 @@ public class OrderUseCase implements IOrderServicePort {
         orderModel.setClientId(clientId);
         orderModel.setDate(LocalDateTime.now(COLOMBIA_ZONE));
         orderModel.setStatus(OrderStatus.PENDING);
-        return orderPersistencePort.saveOrder(orderModel);
+        return saveStatusChange(orderModel, null);
     }
 
     @Override
@@ -126,7 +130,7 @@ public class OrderUseCase implements IOrderServicePort {
         }
         order.setEmployeeId(employeeId);
         order.setStatus(OrderStatus.IN_PREPARATION);
-        return orderPersistencePort.saveOrder(order);
+        return saveStatusChange(order, OrderStatus.PENDING);
     }
 
     @Override
@@ -140,7 +144,7 @@ public class OrderUseCase implements IOrderServicePort {
         }
         order.setSecurityPin(pinGeneratorPort.generatePin());
         order.setStatus(OrderStatus.READY);
-        OrderModel savedOrder = orderPersistencePort.saveOrder(order);
+        OrderModel savedOrder = saveStatusChange(order, OrderStatus.IN_PREPARATION);
         notificationPort.sendSms(userClientPort.getClientPhone(order.getClientId()), buildReadySms(order));
         return savedOrder;
     }
@@ -162,7 +166,7 @@ public class OrderUseCase implements IOrderServicePort {
         }
         order.setStatus(OrderStatus.DELIVERED);
         order.setSecurityPin(null);
-        return orderPersistencePort.saveOrder(order);
+        return saveStatusChange(order, OrderStatus.READY);
     }
 
     private boolean isSamePin(String expectedPin, String receivedPin) {
@@ -190,7 +194,13 @@ public class OrderUseCase implements IOrderServicePort {
             throw new OrderNotCancellableException(ORDER_NOT_CANCELLABLE_MESSAGE);
         }
         order.setStatus(OrderStatus.CANCELLED);
-        return orderPersistencePort.saveOrder(order);
+        return saveStatusChange(order, OrderStatus.PENDING);
+    }
+
+    private OrderModel saveStatusChange(OrderModel order, OrderStatus previousStatus) {
+        OrderModel savedOrder = orderPersistencePort.saveOrder(order);
+        traceabilityPort.registerStatusChange(savedOrder, previousStatus);
+        return savedOrder;
     }
 
     private OrderModel findOrder(Long orderId) {
