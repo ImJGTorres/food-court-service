@@ -26,6 +26,7 @@ import com.pragma.powerup.domain.exception.OrderNotPendingException;
 import com.pragma.powerup.domain.exception.OrderNotReadyException;
 import com.pragma.powerup.domain.exception.RepeatedDishException;
 import com.pragma.powerup.domain.exception.RestaurantNotFoundException;
+import com.pragma.powerup.domain.exception.TraceabilityServiceUnavailableException;
 import com.pragma.powerup.domain.exception.UserServiceUnavailableException;
 import com.pragma.powerup.domain.model.OrderStatus;
 import com.pragma.powerup.infrastructure.exceptionhandler.GlobalExceptionHandler;
@@ -649,5 +650,18 @@ class OrderRestControllerTest {
                 .andExpect(jsonPath("$.message").value("Invalid value for parameter 'orderId'"));
 
         verifyNoInteractions(orderHandler);
+    }
+
+    @Test
+    void createOrderWhenTheTraceabilityServiceIsDownReturns503() throws Exception {
+        when(orderHandler.createOrder(any(OrderRequestDto.class), eq(TOKEN_CLIENT_ID)))
+                .thenThrow(new TraceabilityServiceUnavailableException("The traceability service is not available"));
+
+        mockMvc.perform(post(ORDERS_URL)
+                        .principal(clientAuthentication)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ORDER_JSON))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.message").value("The traceability service is not available"));
     }
 }

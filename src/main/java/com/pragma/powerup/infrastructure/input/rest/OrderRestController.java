@@ -46,6 +46,8 @@ public class OrderRestController {
             @ApiResponse(responseCode = "403", description = "Only a client can place orders", content = @Content),
             @ApiResponse(responseCode = "404", description = "Restaurant or dish not found", content = @Content),
             @ApiResponse(responseCode = "409", description = "The client already has an order in progress",
+                    content = @Content),
+            @ApiResponse(responseCode = "503", description = "Traceability service not available",
                     content = @Content)
     })
     @PostMapping(value = "/orders", consumes = "application/json", produces = "application/json")
@@ -87,6 +89,8 @@ public class OrderRestController {
             @ApiResponse(responseCode = "404", description = "Order not found", content = @Content),
             @ApiResponse(responseCode = "409",
                     description = "The order is not pending or someone else changed it at the same time",
+                    content = @Content),
+            @ApiResponse(responseCode = "503", description = "Traceability service not available",
                     content = @Content)
     })
     @PatchMapping(value = "/orders/{orderId}/assign", produces = "application/json")
@@ -108,7 +112,7 @@ public class OrderRestController {
                     content = @Content),
             @ApiResponse(responseCode = "422", description = "The client phone cannot receive SMS",
                     content = @Content),
-            @ApiResponse(responseCode = "503", description = "Messaging or users service not available",
+            @ApiResponse(responseCode = "503", description = "Messaging, users or traceability service not available",
                     content = @Content)
     })
     @PatchMapping(value = "/orders/{orderId}/ready", produces = "application/json")
@@ -132,6 +136,8 @@ public class OrderRestController {
             @ApiResponse(responseCode = "409", description = "The order is not ready or changed at the same time",
                     content = @Content),
             @ApiResponse(responseCode = "423", description = "Too many incorrect PIN attempts: the order is locked",
+                    content = @Content),
+            @ApiResponse(responseCode = "503", description = "Traceability service not available",
                     content = @Content)
     })
     @PatchMapping(value = "/orders/{orderId}/deliver", consumes = "application/json", produces = "application/json")
@@ -151,6 +157,8 @@ public class OrderRestController {
                     content = @Content),
             @ApiResponse(responseCode = "404", description = "Order not found", content = @Content),
             @ApiResponse(responseCode = "409", description = "The order is already in preparation or later and cannot be cancelled",
+                    content = @Content),
+            @ApiResponse(responseCode = "503", description = "Traceability service not available",
                     content = @Content)
     })
     @PatchMapping(value = "/orders/{orderId}/cancel", produces = "application/json")

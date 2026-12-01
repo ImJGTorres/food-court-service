@@ -28,6 +28,7 @@ import com.pragma.powerup.domain.exception.OrderNotReadyException;
 import com.pragma.powerup.domain.exception.RepeatedDishException;
 import com.pragma.powerup.domain.exception.RestaurantAlreadyExistsException;
 import com.pragma.powerup.domain.exception.RestaurantNotFoundException;
+import com.pragma.powerup.domain.exception.TraceabilityServiceUnavailableException;
 import com.pragma.powerup.domain.exception.UserServiceUnavailableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -110,7 +111,8 @@ public class GlobalExceptionHandler {
                 .body(Collections.singletonMap(MESSAGE, exception.getMessage()));
     }
 
-    @ExceptionHandler({UserServiceUnavailableException.class, MessagingServiceUnavailableException.class})
+    @ExceptionHandler({UserServiceUnavailableException.class, MessagingServiceUnavailableException.class,
+            TraceabilityServiceUnavailableException.class})
     public ResponseEntity<Map<String, String>> handleServiceUnavailableException(RuntimeException exception) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Collections.singletonMap(MESSAGE, exception.getMessage()));
     }
