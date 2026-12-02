@@ -7,10 +7,12 @@ import com.pragma.powerup.application.dto.request.OrderRequestDto;
 import com.pragma.powerup.application.dto.response.OrderResponseDto;
 import com.pragma.powerup.application.handler.IDishHandler;
 import com.pragma.powerup.application.handler.IOrderHandler;
+import com.pragma.powerup.application.handler.IRestaurantEfficiencyHandler;
 import com.pragma.powerup.application.handler.IRestaurantEmployeeHandler;
 import com.pragma.powerup.application.handler.IRestaurantHandler;
 import com.pragma.powerup.infrastructure.input.rest.DishRestController;
 import com.pragma.powerup.infrastructure.input.rest.OrderRestController;
+import com.pragma.powerup.infrastructure.input.rest.RestaurantEfficiencyRestController;
 import com.pragma.powerup.infrastructure.input.rest.RestaurantEmployeeRestController;
 import com.pragma.powerup.infrastructure.input.rest.RestaurantRestController;
 import org.junit.jupiter.api.Test;
@@ -35,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = {DishRestController.class, RestaurantRestController.class, OrderRestController.class,
-        RestaurantEmployeeRestController.class})
+        RestaurantEmployeeRestController.class, RestaurantEfficiencyRestController.class})
 @Import({SecurityConfiguration.class, SecurityConfigurationTest.JwtTestConfiguration.class})
 class SecurityConfigurationTest {
     private static final String RESTAURANTS_URL = "/api/v1/restaurants";
@@ -50,6 +52,7 @@ class SecurityConfigurationTest {
     private static final String CANCEL_ORDER_URL = "/api/v1/orders/1/cancel";
     private static final String VALID_PIN_JSON = "{\"pin\": \"482913\"}";
     private static final String RESTAURANT_EMPLOYEES_URL = "/api/v1/restaurants/1/employees";
+    private static final String RESTAURANT_EFFICIENCY_URL = "/api/v1/restaurants/1/efficiency";
     private static final String AUTHORIZATION = "Authorization";
 
     @TestConfiguration
@@ -74,6 +77,9 @@ class SecurityConfigurationTest {
 
     @MockitoBean
     private IRestaurantEmployeeHandler restaurantEmployeeHandler;
+
+    @MockitoBean
+    private IRestaurantEfficiencyHandler restaurantEfficiencyHandler;
 
     private String bearerTokenFor(Long userId, String role) {
         return "Bearer " + JwtTestTokens.tokenFor(JwtTestTokens.SECRET, userId, role);
@@ -385,6 +391,27 @@ class SecurityConfigurationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void getRestaurantEfficiencyWithoutTokenReturns401() throws Exception {
+        mockMvc.perform(get(RESTAURANT_EFFICIENCY_URL))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "CLIENT", "EMPLOYEE"})
+    void getRestaurantEfficiencyWithAnyRoleOtherThanOwnerReturns403(String role) throws Exception {
+        mockMvc.perform(get(RESTAURANT_EFFICIENCY_URL)
+                        .header(AUTHORIZATION, bearerTokenFor(1L, role)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void getRestaurantEfficiencyWithOwnerTokenReturns200() throws Exception {
+        mockMvc.perform(get(RESTAURANT_EFFICIENCY_URL)
+                        .header(AUTHORIZATION, bearerTokenFor(1L, "OWNER")))
+                .andExpect(status().isOk());
     }
 
     @Test
