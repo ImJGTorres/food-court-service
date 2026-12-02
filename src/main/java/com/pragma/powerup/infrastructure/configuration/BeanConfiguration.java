@@ -2,6 +2,7 @@ package com.pragma.powerup.infrastructure.configuration;
 
 import com.pragma.powerup.domain.api.IDishServicePort;
 import com.pragma.powerup.domain.api.IOrderServicePort;
+import com.pragma.powerup.domain.api.IRestaurantEfficiencyServicePort;
 import com.pragma.powerup.domain.api.IRestaurantEmployeeServicePort;
 import com.pragma.powerup.domain.api.IRestaurantServicePort;
 import com.pragma.powerup.domain.spi.ICategoryPersistencePort;
@@ -15,6 +16,7 @@ import com.pragma.powerup.domain.spi.ITraceabilityPort;
 import com.pragma.powerup.domain.spi.IUserClientPort;
 import com.pragma.powerup.domain.usecase.DishUseCase;
 import com.pragma.powerup.domain.usecase.OrderUseCase;
+import com.pragma.powerup.domain.usecase.RestaurantEfficiencyUseCase;
 import com.pragma.powerup.domain.usecase.RestaurantEmployeeUseCase;
 import com.pragma.powerup.domain.usecase.RestaurantUseCase;
 import com.pragma.powerup.infrastructure.out.feign.adapter.MessagingFeignAdapter;
@@ -131,6 +133,11 @@ public class BeanConfiguration {
     public IRestaurantEmployeeServicePort restaurantEmployeeServicePort() {
         return new RestaurantEmployeeUseCase(restaurantEmployeePersistencePort(), restaurantPersistencePort(),
                 userClientPort());
+    }
+
+    @Bean
+    public IRestaurantEfficiencyServicePort restaurantEfficiencyServicePort() {
+        return new RestaurantEfficiencyUseCase(restaurantPersistencePort(), traceabilityPort());
     }
 
     @Bean

@@ -1,10 +1,14 @@
 package com.pragma.powerup.infrastructure.out.feign.adapter;
 
 import com.pragma.powerup.domain.exception.TraceabilityServiceUnavailableException;
+import com.pragma.powerup.domain.model.EfficiencyReportModel;
 import com.pragma.powerup.domain.model.OrderModel;
 import com.pragma.powerup.domain.model.OrderStatus;
 import com.pragma.powerup.domain.model.RestaurantModel;
 import com.pragma.powerup.infrastructure.out.feign.client.ITraceabilityFeignClient;
+import com.pragma.powerup.infrastructure.out.feign.dto.EfficiencyReportFeignResponse;
+import com.pragma.powerup.infrastructure.out.feign.dto.EmployeeRankingFeignResponse;
+import com.pragma.powerup.infrastructure.out.feign.dto.OrderEfficiencyFeignResponse;
 import com.pragma.powerup.infrastructure.out.feign.dto.TraceFeignRequest;
 import feign.FeignException;
 import feign.Request;
@@ -17,6 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -25,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class TraceabilityFeignAdapterTest {
@@ -101,5 +107,34 @@ class TraceabilityFeignAdapterTest {
 
         assertThrows(TraceabilityServiceUnavailableException.class,
                 () -> traceabilityFeignAdapter.registerStatusChange(buildOrder(OrderStatus.PENDING, null), null));
+    }
+
+    @Test
+    void findRestaurantEfficiencyConvertsTheResponseOfTraceabilityToTheModelsOfTheDomain() {
+        when(traceabilityFeignClient.getRestaurantEfficiency(1L)).thenReturn(new EfficiencyReportFeignResponse(
+                List.of(new OrderEfficiencyFeignResponse(7L, 24L, 600L)),
+                List.of(new EmployeeRankingFeignResponse(24L, 600L, 1))));
+
+        EfficiencyReportModel report = traceabilityFeignAdapter.findRestaurantEfficiency(1L);
+
+        assertAll(
+                () -> assertEquals(7L, report.getOrders().get(0).getOrderId()),
+                () -> assertEquals(24L, report.getOrders().get(0).getEmployeeId()),
+                () -> assertEquals(600L, report.getOrders().get(0).getTotalSeconds()),
+                () -> assertEquals(24L, report.getRanking().get(0).getEmployeeId()),
+                () -> assertEquals(600L, report.getRanking().get(0).getAverageSeconds()),
+                () -> assertEquals(1, report.getRanking().get(0).getDeliveredOrders())
+        );
+    }
+
+    @Test
+    void findRestaurantEfficiencyWhenTheTraceabilityServiceFailsThrowsTraceabilityServiceUnavailableException() {
+        when(traceabilityFeignClient.getRestaurantEfficiency(1L)).thenThrow(
+                new FeignException.InternalServerError("error", buildRequest(), null, Collections.emptyMap()));
+
+        TraceabilityServiceUnavailableException exception = assertThrows(TraceabilityServiceUnavailableException.class,
+                () -> traceabilityFeignAdapter.findRestaurantEfficiency(1L));
+
+        assertEquals("The traceability service is not available", exception.getMessage());
     }
 }
